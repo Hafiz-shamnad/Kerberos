@@ -1,116 +1,91 @@
-# Kerberos Authentication System in Java
+# Kerberos in Java
 
-This project is a simplified implementation of the **Kerberos authentication protocol** in Java. The system simulates the interaction between the **client**, **Key Distribution Center (KDC)**, and **services** to provide secure, ticket-based authentication.
+<img src="https://raw.githubusercontent.com/Hafiz-shamnad/hafiz-shamnad/main/assets/kerberos.png" alt="Three towers joined by a lit path, one for each step of a Kerberos login" width="100%">
 
-## Table of Contents
-- [Project Overview](#project-overview)
-- [Features](#features)
-- [Technologies Used](#technologies-used)
-- [Setup and Installation](#setup-and-installation)
-- [Usage](#usage)
-- [File Structure](#file-structure)
-- [Project Flow](#project-flow)
-- [Contributing](#contributing)
-- [License](#license)
+A small version of the Kerberos login protocol in plain Java. I built it to learn how tickets and session keys let someone log in once and then reach a service without sending their password again.
 
-## Project Overview
-Kerberos is a secure, ticket-based authentication protocol used to authenticate users and services in a network. This project implements the core concepts of Kerberos, including **Ticket Granting Tickets (TGT)**, **Service Tickets**, and **AES encryption** for secure communication between entities.
+It runs as one program with no libraries to install. It is a learning project, not something to protect a real system with.
 
-### Core Components:
-1. **Authentication Server (AS)**: Authenticates users and provides TGTs.
-2. **Ticket Granting Server (TGS)**: Issues service tickets to authenticated users.
-3. **Client**: Requests tickets from the AS and TGS.
-4. **Service**: Verifies service tickets and grants access to the user.
+## How it works
 
-## Features
-- **AES Encryption**: Ensures that sensitive data such as session keys and tickets are securely encrypted.
-- **Modular Design**: Each Kerberos component is implemented as a separate class, making it easy to integrate and modify.
-- **Simplified Ticket Handling**: Tickets are issued, encrypted, and validated using symmetric cryptography.
-- **Simulated Environment**: A simple flow that simulates the Kerberos process on a local machine.
-
-## Technologies Used
-- **Java 8 or higher**: Core programming language
-- **AES Encryption**: Symmetric encryption for securing tickets and communication
-- **Maven/Gradle** (Optional): For dependency management
-
-## Setup and Installation
-
-1. **Clone the repository**:
-   ```bash
-   git clone https://github.com/your-username/KerberosProject.git
-   cd KerberosProject
-   ```
-
-2. **Compile the Java files**:
-   If using a terminal/command prompt, navigate to the `src/` directory and compile the files:
-   ```bash
-   javac -d ../bin *.java
-   ```
-
-3. **Run the program**:
-   After compiling, run the main simulation from the `Main.java` class:
-   ```bash
-   java -cp ../bin Main
-   ```
-
-4. **(Optional)**: If you're using an IDE like IntelliJ IDEA or Eclipse, import the project and run it directly from the IDE.
-
-## Usage
-
-1. **Client Authentication**: The client authenticates with the Authentication Server (AS) using a username and password.
-2. **Ticket Granting Ticket (TGT)**: Upon successful authentication, the client receives a TGT.
-3. **Service Ticket Request**: The client presents the TGT to the Ticket Granting Server (TGS) and requests a service ticket for a particular service.
-4. **Service Access**: The service verifies the ticket and grants the client access.
-
-### Example Execution Flow
-- Client authenticates with the AS using `user1` and `password123`.
-- A **Ticket Granting Ticket (TGT)** is issued.
-- The client requests a **service ticket** for `service1`.
-- The service verifies the service ticket and grants access.
-
-## File Structure
-
-```plaintext
-KerberosProject/
-│
-├── src/
-│   ├── CryptoUtil.java           // Utility for AES encryption and decryption
-│   ├── AuthenticationServer.java // Handles client authentication and TGT creation
-│   ├── TicketGrantingServer.java // Issues service tickets after validating the TGT
-│   ├── TicketGrantingTicket.java // Represents the TGT object
-│   ├── ServiceTicket.java        // Represents the service ticket object
-│   ├── Client.java               // Represents the client that interacts with AS and TGS
-│   ├── Service.java              // The service that validates service tickets
-│   └── Main.java                 // Main class to simulate the Kerberos flow                   
-│
-└── README.md                     // Project description and instructions
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant AS as Authentication Server
+    participant TGS as Ticket Granting Server
+    participant S as Service
+    C->>AS: Username and password
+    AS-->>C: Ticket Granting Ticket (TGT) and session key
+    C->>TGS: TGT, session key and service name
+    TGS-->>C: Service ticket and service session key
+    C->>S: Service ticket
+    S-->>C: Access granted
 ```
 
-## Project Flow
+- The **TGT** is encrypted with a key that only the two servers know, so the client can carry it but not read it.
+- The **service ticket** is encrypted with the service's own key, so only that service can open it.
+- Every ticket gets a new random AES key.
 
-1. **Authentication Phase**: The client sends credentials to the Authentication Server (AS), which generates a TGT encrypted with the TGS secret key.
-2. **Ticket Granting Phase**: The client uses the TGT to request a service ticket from the TGS.
-3. **Service Access Phase**: The client sends the service ticket to the service, which decrypts and validates it using its secret key.
+## Run it
 
-### Example Workflow
-1. **Client** → AS: Sends username and password.
-2. **AS** → Client: Returns TGT (encrypted).
-3. **Client** → TGS: Sends TGT and service request.
-4. **TGS** → Client: Returns service ticket.
-5. **Client** → Service: Sends service ticket for access.
-6. **Service**: Validates ticket and grants access.
+You need a Java JDK, version 8 or newer.
 
-## Contributing
+```bash
+git clone https://github.com/Hafiz-shamnad/Kerberos.git
+cd Kerberos
+javac -d bin src/*.java
+java -cp bin Main
+```
 
-Contributions are welcome! Please feel free to submit a pull request or open an issue for any improvements or bugs you find.
+You should see:
 
-### How to Contribute:
-1. Fork the repository.
-2. Create a feature branch (`git checkout -b feature/my-new-feature`).
-3. Commit your changes (`git commit -am 'Add some feature'`).
-4. Push to the branch (`git push origin feature/my-new-feature`).
-5. Create a new Pull Request.
+```
+Authenticated and received TGT.
+Access granted to service1
+```
+
+The demo user and service are set in the code: `user1` in `AuthenticationServer.java` and `service1` in `TicketGrantingServer.java`.
+
+## What it rejects
+
+| Attempt | Result |
+|---|---|
+| Wrong password | `Invalid credentials` |
+| Asking for a service ticket before logging in | `Client is not authenticated.` |
+| A session key that doesn't match the TGT | `Invalid TGT or session key` |
+| A service that doesn't exist | `Unknown service` |
+| A ticket opened with the wrong service key | Decryption fails |
+
+## How it differs from real Kerberos
+
+| Real Kerberos | This project |
+|---|---|
+| The password never leaves the client. A key made from it is used instead. | The client sends the password to the Authentication Server. |
+| Session keys are sent encrypted. | Session keys are passed as plain Java objects. |
+| Tickets hold the user's name and an expiry time. | Tickets hold only a session key and never expire. |
+| Authenticators with timestamps help stop a stolen ticket being reused. | The same ticket can be used more than once. |
+| Encryption also detects tampering. | AES-CBC hides the content but does not check its integrity. |
+| Servers talk over a network. | Everything runs inside one program. |
+
+## What I'd improve next
+
+1. Add the username, an issue time and an expiry time to each ticket
+2. Add timestamped authenticators and refuse repeated ones
+3. Derive the client's key from the password, so the password is never sent
+4. Move from AES-CBC to AES-GCM, so changed tickets are detected
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `Main.java` | Runs the whole login from start to finish |
+| `Client.java` | Logs in and asks for tickets |
+| `AuthenticationServer.java` | Checks the password and issues the TGT |
+| `TicketGrantingServer.java` | Checks the TGT and issues service tickets |
+| `Service.java` | Opens the service ticket and grants access |
+| `ServiceTicket.java` | Holds a service ticket and its session key |
+| `CryptoUtil.java` | Creates AES keys, encrypts and decrypts |
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+[MIT](LICENSE)
