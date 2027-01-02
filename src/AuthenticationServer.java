@@ -1,51 +1,40 @@
 import javax.crypto.SecretKey;
-import java.util.Base64;
-import java.util.HashMap;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
+/** Knows a key for each user, made from their password. It never sees a password during a login. */
 public class AuthenticationServer {
-    private final SecretKey tgsKey;  // TGS secret key
-    private final Map<String, String> userDatabase; // Username to password map
+    private final SecretKey tgsKey;
+    private final Clock clock;
+    private final Authenticator.Checker checker;
+    private final Map<String, SecretKey> users = new ConcurrentHashMap<>();
+    private final SecretKey nobody = CryptoUtil.newKey();
 
-    public AuthenticationServer(SecretKey tgsKey) {
+    public AuthenticationServer(SecretKey tgsKey, Clock clock) {
         this.tgsKey = tgsKey;
-        this.userDatabase = new HashMap<>();
-        // Simulated users in the database
-        userDatabase.put("user1", "password123");
+        this.clock = clock;
+        this.checker = new Authenticator.Checker(clock);
     }
 
-    public TicketGrantingTicket authenticate(String username, String password) throws Exception {
-        // Authenticate user by checking password
-        if (!userDatabase.containsKey(username) || !userDatabase.get(username).equals(password)) {
-            throw new SecurityException("Invalid credentials");
+    /** Creating an account is the only time the password is here, and only its key is kept. */
+    public void register(String username, char[] password) {
+        if (users.putIfAbsent(username, CryptoUtil.keyFromPassword(username, password)) != null) throw new IllegalArgumentException("That username is taken");
+    }
+
+    Messages.TicketReply login(Messages.LoginRequest request) {
+        // An unknown user gets a key nobody has, so both mistakes take the same path and give the same answer
+        SecretKey userKey = users.getOrDefault(request.username, nobody);
+        try {
+            CryptoUtil.open(userKey, Protocol.LOGIN, request.authenticator);
+        } catch (SecurityException e) {
+            throw new SecurityException("Wrong username or password");
         }
+        Authenticator proof = checker.check(userKey, Protocol.LOGIN, request.username, Protocol.TGS, request.authenticator);
 
-        // Create a session key for the client and TGS
-        SecretKey sessionKey = CryptoUtil.generateKey();
-        String tgtContent = "SessionKey: " + Base64.getEncoder().encodeToString(sessionKey.getEncoded());
-
-        // Create the TGT, encrypt it with the TGS key
-        String encryptedTGT = CryptoUtil.encrypt(tgsKey, tgtContent);
-
-        // Return the TGT and the session key
-        return new TicketGrantingTicket(encryptedTGT, sessionKey);
-    }
-}
-
-class TicketGrantingTicket {
-    private final String encryptedTGT;
-    private final SecretKey sessionKey;
-
-    public TicketGrantingTicket(String encryptedTGT, SecretKey sessionKey) {
-        this.encryptedTGT = encryptedTGT;
-        this.sessionKey = sessionKey;
-    }
-
-    public String getEncryptedTGT() {
-        return encryptedTGT;
-    }
-
-    public SecretKey getSessionKey() {
-        return sessionKey;
+        Instant now = clock.instant();
+        Ticket tgt = new Ticket(request.username, Protocol.TGS, CryptoUtil.newKey(), now, now.plus(Protocol.TGT_LIFE));
+        return new Messages.TicketReply(tgt.seal(tgsKey, Protocol.TGT), Credentials.seal(userKey, Protocol.LOGIN_REPLY, tgt, proof.id));
     }
 }
